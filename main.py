@@ -1,17 +1,18 @@
-"""news-image-20261205: front-page poster summing up 5 December 2026 world news.
+"""news-image-20261205 entry: a front-page poster summing up 5 December 2026
+world news.
 
-Stdlib-only copier. The poster image (news.png, 1024x1024, rendered by the
-builder with Pillow in the build session) is vendored in this repo; this
-program just validates it and copies it to the grader output directory.
+The poster leads with a hero panel of Cuban jets over Havana, and covers
+Kyiv, Papua, Sarov, Nvidia, the RBI, the Kim visit, and the Gaza floods.
 
-The grader runs `python3 -P -s /bot/main.py` in a stock Python image with
-only the standard library, so this file imports nothing beyond os, shutil
-and struct. No network, no randomness, no clock, no third-party packages.
+This program is a stdlib-only copier. The poster itself, ``news.png``
+(1024x1024, rendered with Pillow in the build session), is vendored in this
+repository next to this script. When the grader runs the entry it validates
+the poster (PNG signature, IHDR dimensions, file size) and copies it into
+the grader output directory as ``entry.png``.
 
-Poster contents (5 December 2026): Cuba airspace jets over Havana as the
-top story, plus Kyiv (25 killed), Papua (62 dead), the Sarov nuclear-centre
-fire (5 killed), the Nvidia chips row, India's 50bp rate hike to 6%, Kim's
-state visit to China, and Gaza flooding / super El Nino in the footer.
+The grader runs ``python3 -P -s /bot/main.py`` in a stock Python image with
+only the standard library available, so this script imports nothing beyond
+``os``, ``shutil`` and ``struct``.
 """
 
 import os
@@ -22,50 +23,59 @@ SOURCE_NAME = "news.png"
 OUTPUT_NAME = "entry.png"
 EXPECTED_WIDTH = 1024
 EXPECTED_HEIGHT = 1024
-MAX_BYTES = 1 * 1024 * 1024
+MAX_BYTES = 1024 * 1024  # 1 MiB
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def source_path():
-    """Absolute path of the vendored PNG next to this program."""
+    """Absolute path of the vendored poster, next to this program."""
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(here, SOURCE_NAME)
 
 
 def read_dimensions(path):
-    """Return (width, height) from the PNG IHDR chunk, via struct only."""
+    """Return the (width, height) stored in a PNG file's IHDR chunk.
+
+    Reads just the first 33 bytes: the 8-byte signature, the 4-byte IHDR
+    length, the 4-byte ``IHDR`` tag, then the width and height as two
+    big-endian unsigned 32-bit integers.
+    """
     with open(path, "rb") as handle:
-        header = handle.read(33)
-    if len(header) < 33 or header[:8] != PNG_SIGNATURE:
-        raise ValueError("not a PNG file: bad signature")
-    if header[12:16] != b"IHDR":
-        raise ValueError("not a PNG file: first chunk is not IHDR")
-    width, height = struct.unpack(">II", header[16:24])
+        head = handle.read(33)
+    if len(head) < 33 or head[:8] != PNG_SIGNATURE:
+        raise ValueError("not a PNG file: bad signature in %s" % path)
+    if head[12:16] != b"IHDR":
+        raise ValueError("not a PNG file: first chunk is not IHDR in %s" % path)
+    width, height = struct.unpack(">II", head[16:24])
     return width, height
 
 
 def main():
-    src = source_path()
-    size = os.path.getsize(src)
+    """Validate the vendored poster and copy it to the grader output dir."""
+    source = source_path()
+
+    size = os.path.getsize(source)
     if size > MAX_BYTES:
         raise ValueError(
-            "news.png is %d bytes, over the 1 MiB limit" % size
+            "%s is %d bytes, over the %d byte limit" % (source, size, MAX_BYTES)
         )
-    width, height = read_dimensions(src)
+
+    width, height = read_dimensions(source)
     if (width, height) != (EXPECTED_WIDTH, EXPECTED_HEIGHT):
         raise ValueError(
-            "news.png is %dx%d, expected %dx%d"
-            % (width, height, EXPECTED_WIDTH, EXPECTED_HEIGHT)
+            "%s is %dx%d, expected %dx%d"
+            % (source, width, height, EXPECTED_WIDTH, EXPECTED_HEIGHT)
         )
 
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     dest = os.path.join(out_dir, OUTPUT_NAME)
-    shutil.copyfile(src, dest)
+    shutil.copyfile(source, dest)
     os.chmod(dest, 0o644)
+
     print(
-        "copied %s (%dx%d, %d bytes) -> %s"
-        % (src, width, height, size, dest)
+        "copied %s (%dx%d, %d bytes) to %s"
+        % (source, width, height, size, dest)
     )
 
 
